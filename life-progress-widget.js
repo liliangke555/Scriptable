@@ -15,10 +15,10 @@ const CONFIG = {
   },
 
   // 字体配置（可选：'system', 'rounded', 'serif', 'mono'）
-  fontStyle: 'rounded',
+  fontStyle: 'system',
 
-  // 配色主题选择（可选：'space', 'misty', 'amber', 'forest', 'violet', 'slate'）
-  theme: 'misty',
+  // 配色主题选择（支持：'aurora', 'cyber', 'matrix', 'space', 'misty', 'amber', 'forest', 'violet', 'slate'）
+  theme: 'aurora',
 
   // 刷新间隔（分钟），示例：24*60 表示一天刷新一次
   refreshIntervalMinutes: 24 * 60,
@@ -26,11 +26,13 @@ const CONFIG = {
   // 进度条配置
   progressBar: {
     height: 6,
-    width: 110,  // 调整宽度以适应紧凑布局
-    cornerRadius: 2
+    width: 115,  // 调整宽度以适应紧凑布局
+    cornerRadius: 3
   },
 
-  // 是否使用壁纸背景（设为 false 则使用渐变背景）
+  // 是否使用壁纸背景（设为 true 则可以实现透明背景效果）
+  // 提示：需要借助各种“透明背景生成脚本”生成一张名为 widget-background.jpg 的图片
+  // 并保存在当前应用的目录下。如果找不到该图片，则会自动使用极简主义的科技渐变风。
   useWallpaper: false,
 
   // 励志语句API配置
@@ -59,6 +61,48 @@ const CONFIG = {
 
 // ========== 高级配色主题库 ==========
 const THEMES = {
+  // 极光魅影 - 顶级酷炫深邃质感，高级神秘
+  aurora: {
+    gradient: ["#020617", "#0B1120", "#0F172A"], 
+    gradientLocations: [0, 0.5, 1],
+    textPrimary: "#F8FAFC",   
+    textSecondary: "#8B9BB4", 
+    textAccent: "#38BDF8",    
+    progressBg: "#1E293B",
+    progressFill: "#38BDF8",
+    progressGlow: "#38BDF860",
+    shadow: "#00000080",
+    shadowRadius: 4
+  },
+
+  // 赛博朋克 - 霓虹撞色，未来硬核
+  cyber: {
+    gradient: ["#09090b", "#18181b", "#09090b"],
+    gradientLocations: [0, 0.5, 1],
+    textPrimary: "#00F0FF",   // 霓虹青
+    textSecondary: "#A1A1AA", // 冷灰
+    textAccent: "#FCEE09",    // 赛博黄 
+    progressBg: "#27272A",
+    progressFill: "#00F0FF",
+    progressGlow: "#00F0FF80",
+    shadow: "#00F0FF40",
+    shadowRadius: 5
+  },
+
+  // 黑客帝国 - 纯粹代码绿
+  matrix: {
+    gradient: ["#000000", "#051005", "#000000"],
+    gradientLocations: [0, 0.5, 1],
+    textPrimary: "#00FF41",   // 终端绿
+    textSecondary: "#008F11", // 暗绿
+    textAccent: "#00FF41",    
+    progressBg: "#003B00",
+    progressFill: "#00FF41",
+    progressGlow: "#00FF4180",
+    shadow: "#00000000",
+    shadowRadius: 0
+  },
+
   // 深空蓝 - 深邃沉稳，科技感
   space: {
     gradient: ["#0f0c29", "#302b63", "#24243e"],
@@ -244,57 +288,136 @@ async function createWidget() {
   const theme = getThemeColors();
 
   // 设置背景
+  let hasWallpaper = false;
   if (CONFIG.useWallpaper) {
-    // 使用壁纸（需要用户手动设置）
-    widget.backgroundImage = await getWallpaper();
-  } else {
-    // 使用主题渐变背景
+    const wall = await getWallpaper();
+    if (wall) {
+      widget.backgroundImage = wall;
+      hasWallpaper = true;
+    }
+  } 
+  
+  if (!hasWallpaper) {
     const gradient = new LinearGradient();
     gradient.locations = theme.gradientLocations;
     gradient.colors = theme.gradient.map(c => new Color(c));
     widget.backgroundGradient = gradient;
   }
 
-  // 设置内边距
-  widget.setPadding(12, 12, 12, 12);
+  // 小组件内边距 (增加紧凑排列的高级感)
+  widget.setPadding(14, 14, 14, 14);
 
-  // 获取当前时间信息
+  // 获取各种API信息
   const now = new Date();
   const dateInfo = getDateInfo(now);
-
-  // 1. 日期信息
-  addDateRow(widget, dateInfo);
-  widget.addSpacer(5);
-
-  // 2. 年度进度
-  addProgressRow(widget, "🚀", dateInfo.yearProgress);
-  widget.addSpacer(5);
-
-  // 3. 获取黄历信息（包含农历、节气等）
   const huangli = await fetchHuangliInfo();
-
-  // 显示农历和节气信息
-  addLunarInfoRow(widget, huangli);
-  widget.addSpacer(5);
-
-  // 4. 今日黄历宜忌
-  addHuangliRow(widget, huangli);
-  widget.addSpacer(5);
-
-  // 6. 天气信息
+  
+  let weather = null;
   if (CONFIG.weatherAPI.enabled) {
-    const weather = await fetchWeatherInfo();
-    if (weather) {
-      addWeatherRow(widget, weather);
-      widget.addSpacer(5);
-    }
+    weather = await fetchWeatherInfo();
   }
 
-  widget.addSpacer(); // 弹性空间
+  // ===== 1. 顶部全景区块 (水平布局) =====
+  const headerStack = widget.addStack();
+  headerStack.layoutHorizontally();
+  headerStack.centerAlignContent();
+  
+  const dateIcon = headerStack.addText("✦ ");
+  dateIcon.font = getFont(10, 'bold');
+  dateIcon.textColor = new Color(theme.textAccent);
+  
+  const dateText = headerStack.addText(`${dateInfo.dateString}`);
+  dateText.font = getFont(10, 'bold');
+  dateText.textColor = new Color(theme.textPrimary);
+  
+  headerStack.addSpacer(); // 左右排开
+  
+  if (weather) {
+    const wText = headerStack.addText(`☁️ ${weather.temp}°`);
+    wText.font = getFont(10, 'bold');
+    wText.textColor = new Color(theme.textAccent);
+  } else {
+    // 没天气时展示周数
+    const rightText = headerStack.addText(`⌘ W${huangli.weekOfYear.replace('第','').replace('周','')}`);
+    rightText.font = getFont(10, 'bold');
+    rightText.textColor = new Color(theme.textSecondary);
+  }
+  
+  widget.addSpacer(10);
 
-  // 7. 励志语句（放在底部）
+  // ===== 2. 进度条区块 (全新纵向排版) =====
+  const progTitleStack = widget.addStack();
+  progTitleStack.layoutHorizontally();
+  
+  const pIcon = progTitleStack.addText("⚡︎ ");
+  pIcon.font = getFont(9, 'bold');
+  pIcon.textColor = new Color(theme.textAccent);
+  
+  const pTitle = progTitleStack.addText("YEAR PROGRESS");
+  pTitle.font = getFont(8, 'bold');
+  pTitle.textColor = new Color(theme.textSecondary);
+  
+  progTitleStack.addSpacer();
+  
+  const pPercent = progTitleStack.addText(`${dateInfo.yearProgress.toFixed(1)}%`);
+  pPercent.font = getFont(9, 'bold');
+  pPercent.textColor = new Color(theme.textPrimary);
+  
+  widget.addSpacer(5);
+  
+  // 渲染进度条画卷
+  const progressBar = createProgressBar(dateInfo.yearProgress);
+  const progressImage = widget.addImage(progressBar);
+  // 对于小号组件，撑满相对宽度(如125)，覆盖默认的115
+  progressImage.imageSize = new Size(125, CONFIG.progressBar.height);
+  
+  widget.addSpacer(10);
+
+  // ===== 3. 黄历信息库 (垂直分布，两行流文本) =====
+  // 宜 (最多5项，放一行多字将自动截断)
+  const yiStack = widget.addStack();
+  yiStack.layoutHorizontally();
+  yiStack.topAlignContent();
+  const yiIcon = yiStack.addText("✓ ");
+  yiIcon.font = getFont(10, 'heavy');
+  yiIcon.textColor = new Color(theme.progressFill);
+  const yiContent = yiStack.addText(huangli.yi.join("  "));
+  yiContent.font = getFont(9, 'medium');
+  yiContent.textColor = new Color(theme.textPrimary);
+  yiContent.lineLimit = 2; // 最多2行，完美容纳5个短项目
+  
+  widget.addSpacer(4);
+  
+  // 忌
+  const jiStack = widget.addStack();
+  jiStack.layoutHorizontally();
+  jiStack.topAlignContent();
+  const jiIcon = jiStack.addText("✕ ");
+  jiIcon.font = getFont(10, 'heavy');
+  jiIcon.textColor = new Color(theme.textSecondary);
+  const jiContent = jiStack.addText(huangli.ji.join("  "));
+  jiContent.font = getFont(9, 'regular');
+  jiContent.textColor = new Color(theme.textSecondary);
+  jiContent.lineLimit = 2;
+
+  widget.addSpacer(); // 往下推，填补多余空间
+
+  // ===== 4. 名言警句区块 =====
   const quote = await fetchMotivationalQuote();
-  addQuoteRow(widget, quote);
+  const quoteStack = widget.addStack();
+  quoteStack.layoutHorizontally();
+  quoteStack.topAlignContent();
+  
+  const qIcon = quoteStack.addText("❝ ");
+  qIcon.font = getFont(12, 'bold');
+  qIcon.textColor = new Color(theme.textAccent);
+  qIcon.textOpacity = 0.5;
+  
+  const qText = quoteStack.addText(quote);
+  qText.font = getFont(9, 'regular');
+  qText.textColor = new Color(theme.textSecondary);
+  qText.textOpacity = 0.8;
+  qText.lineLimit = 2; 
 
   const refreshMinutes = CONFIG.refreshIntervalMinutes;
   if (typeof refreshMinutes === "number" && refreshMinutes > 0) {
@@ -302,61 +425,6 @@ async function createWidget() {
   }
 
   return widget;
-}
-
-// ========== 添加日期行 ==========
-function addDateRow(widget, dateInfo) {
-  const theme = getThemeColors();
-  const stack = widget.addStack();
-  stack.layoutHorizontally();
-  stack.centerAlignContent();
-
-  // 日历图标（使用文字符号）
-  const icon = stack.addText("🦖");
-  icon.font = getFont(8, 'regular');
-  icon.textColor = new Color(theme.textAccent);
-
-  stack.addSpacer(3);
-
-  // 日期文本
-  const dateText = stack.addText(dateInfo.dateString);
-  dateText.font = getFont(CONFIG.fontSize.date, 'medium');
-  dateText.textColor = new Color(theme.textAccent);
-  dateText.shadowColor = new Color(theme.shadow);
-  dateText.shadowRadius = theme.shadowRadius;
-  dateText.shadowOffset = new Point(0, 1);
-
-  stack.addSpacer(4);
-
-  // 星期
-  const weekText = stack.addText(dateInfo.weekday);
-  weekText.font = getFont(CONFIG.fontSize.time, 'regular');
-  weekText.textColor = new Color(theme.textSecondary);
-  weekText.textOpacity = 0.9;
-  weekText.shadowColor = new Color(theme.shadow);
-  weekText.shadowRadius = theme.shadowRadius;
-  weekText.shadowOffset = new Point(0, 1);
-}
-
-// ========== 添加进度行 ==========
-function addProgressRow(widget, icon, percentage) {
-  const theme = getThemeColors();
-  const stack = widget.addStack();
-  stack.layoutHorizontally();
-  stack.centerAlignContent();
-
-  // 图标（文字符号）
-  const iconText = stack.addText(icon);
-  iconText.font = getFont(8, 'regular');
-  iconText.textColor = new Color(theme.textPrimary);
-  iconText.textOpacity = 0.9;
-
-  stack.addSpacer(4);
-
-  // 进度条
-  const progressBar = createProgressBar(percentage);
-  const progressImage = stack.addImage(progressBar);
-  progressImage.imageSize = new Size(CONFIG.progressBar.width, CONFIG.progressBar.height);
 }
 
 // ========== 创建进度条图片 ==========
@@ -412,217 +480,17 @@ function createProgressBar(percentage) {
   return context.getImage();
 }
 
-// ========== 添加励志语句 ==========
-function addQuoteRow(widget, quote) {
-  const theme = getThemeColors();
-  const stack = widget.addStack();
-  stack.layoutHorizontally();
-  stack.topAlignContent();
-
-  // 图标（文字符号）
-  const icon = stack.addText("🦒");
-  icon.font = getFont(10, 'regular');
-  icon.textColor = new Color(theme.textSecondary);
-  icon.textOpacity = 0.8;
-
-  stack.addSpacer(3);
-
-  // 励志语句（支持换行）
-  const quoteText = stack.addText(quote);
-  quoteText.font = getFont(CONFIG.fontSize.quote, 'light');
-  quoteText.textColor = new Color(theme.textSecondary);
-  quoteText.textOpacity = 0.95;
-  quoteText.lineLimit = 5; // 最多显示2行
-  quoteText.minimumScaleFactor = 0.85; // 允许文字缩小
-  quoteText.shadowColor = new Color(theme.shadow);
-  quoteText.shadowRadius = theme.shadowRadius;
-  quoteText.shadowOffset = new Point(0, 1);
-}
-
-// ========== 添加天气信息行 ==========
-function addWeatherRow(widget, weather) {
-  const theme = getThemeColors();
-  const stack = widget.addStack();
-  stack.layoutHorizontally();
-  stack.centerAlignContent();
-
-  // 天气图标（使用文字符号）
-  const icon = stack.addText("🌞");
-  icon.font = getFont(10, 'regular');
-  icon.textColor = new Color(theme.textAccent);
-
-  stack.addSpacer(3);
-
-  // 温度
-  const tempText = stack.addText(`${weather.temp}°`);
-  tempText.font = getFont(CONFIG.fontSize.weather, 'semibold');
-  tempText.textColor = new Color(theme.textAccent);
-  tempText.shadowColor = new Color(theme.shadow);
-  tempText.shadowRadius = theme.shadowRadius;
-  tempText.shadowOffset = new Point(0, 1);
-
-  stack.addSpacer(4);
-
-  // 天气描述
-  const descText = stack.addText(weather.description);
-  descText.font = getFont(CONFIG.fontSize.label, 'regular');
-  descText.textColor = new Color(theme.textSecondary);
-  descText.textOpacity = 0.9;
-  descText.shadowColor = new Color(theme.shadow);
-  descText.shadowRadius = theme.shadowRadius;
-  descText.shadowOffset = new Point(0, 1);
-}
-
-// ========== 添加农历和节气信息 ==========
-function addLunarInfoRow(widget, huangli) {
-  const theme = getThemeColors();
-
-  // 第一行：农历 + 节气
-  const row1Stack = widget.addStack();
-  row1Stack.layoutHorizontally();
-  row1Stack.centerAlignContent();
-
-  // 农历图标
-  const lunarIcon = row1Stack.addText("🌙");
-  lunarIcon.font = getFont(8, 'regular');
-  lunarIcon.textColor = new Color(theme.textAccent);
-
-  row1Stack.addSpacer(3);
-
-  // 农历日期
-  const lunarText = row1Stack.addText(huangli.lunar || "农历信息");
-  lunarText.font = getFont(CONFIG.fontSize.label, 'medium');
-  lunarText.textColor = new Color(theme.textPrimary);
-  lunarText.textOpacity = 0.95;
-  lunarText.shadowColor = new Color(theme.shadow);
-  lunarText.shadowRadius = theme.shadowRadius;
-  lunarText.shadowOffset = new Point(0, 1);
-
-  row1Stack.addSpacer(6);
-
-  // 节气（如果有）
-  if (huangli.solarTerm) {
-    const termIcon = row1Stack.addText("🍃");
-    termIcon.font = getFont(8, 'regular');
-    termIcon.textColor = new Color(theme.textAccent);
-
-    row1Stack.addSpacer(3);
-
-    const termText = row1Stack.addText(huangli.solarTerm);
-    termText.font = getFont(CONFIG.fontSize.label, 'medium');
-    termText.textColor = new Color(theme.progressFill);
-    termText.textOpacity = 0.95;
-    termText.shadowColor = new Color(theme.shadow);
-    termText.shadowRadius = theme.shadowRadius;
-    termText.shadowOffset = new Point(0, 1);
-  }
-
-  widget.addSpacer(3);
-
-  // 第二行：第几天 + 第几周
-  const row2Stack = widget.addStack();
-  row2Stack.layoutHorizontally();
-  row2Stack.centerAlignContent();
-
-  // 第几天图标
-  const dayIcon = row2Stack.addText("📅");
-  dayIcon.font = getFont(8, 'regular');
-  dayIcon.textColor = new Color(theme.textAccent);
-
-  row2Stack.addSpacer(3);
-
-  // 第几天文本
-  const dayText = row2Stack.addText(huangli.dayOfYear || "第1天");
-  dayText.font = getFont(CONFIG.fontSize.label, 'regular');
-  dayText.textColor = new Color(theme.textSecondary);
-  dayText.textOpacity = 0.9;
-  dayText.shadowColor = new Color(theme.shadow);
-  dayText.shadowRadius = theme.shadowRadius;
-  dayText.shadowOffset = new Point(0, 1);
-
-  row2Stack.addSpacer(6);
-
-  // 第几周图标
-  const weekIcon = row2Stack.addText("📊");
-  weekIcon.font = getFont(8, 'regular');
-  weekIcon.textColor = new Color(theme.textAccent);
-
-  row2Stack.addSpacer(3);
-
-  // 第几周文本
-  const weekText = row2Stack.addText(huangli.weekOfYear || "第1周");
-  weekText.font = getFont(CONFIG.fontSize.label, 'regular');
-  weekText.textColor = new Color(theme.textSecondary);
-  weekText.textOpacity = 0.9;
-  weekText.shadowColor = new Color(theme.shadow);
-  weekText.shadowRadius = theme.shadowRadius;
-  weekText.shadowOffset = new Point(0, 1);
-}
-
-// ========== 添加黄历信息 ==========
-function addHuangliRow(widget, huangli) {
-  const theme = getThemeColors();
-
-  // 宜 - 第一行
-  const yiStack = widget.addStack();
-  yiStack.layoutHorizontally();
-  yiStack.centerAlignContent();
-
-  const yiIcon = yiStack.addText("✔️");
-  yiIcon.font = getFont(6, 'semibold');
-  yiIcon.textColor = new Color(theme.progressFill);
-
-  yiStack.addSpacer(3);
-
-  const yiLabel = yiStack.addText("宜");
-  yiLabel.font = getFont(CONFIG.fontSize.label, 'semibold');
-  yiLabel.textColor = new Color(theme.textPrimary);
-  yiLabel.textOpacity = 0.95;
-
-  yiStack.addSpacer(3);
-
-  const yiContent = yiStack.addText(huangli.yi.join("  "));
-  yiContent.font = getFont(CONFIG.fontSize.label, 'regular');
-  yiContent.textColor = new Color(theme.textSecondary);
-  yiContent.textOpacity = 0.9;
-  yiContent.lineLimit = 2;
-  yiContent.minimumScaleFactor = 0.8;
-
-  widget.addSpacer(3);
-
-  // 忌 - 第二行
-  const jiStack = widget.addStack();
-  jiStack.layoutHorizontally();
-  jiStack.centerAlignContent();
-
-  const jiIcon = jiStack.addText("❌");
-  jiIcon.font = getFont(6, 'semibold');
-  jiIcon.textColor = new Color(theme.textAccent);
-
-  jiStack.addSpacer(3);
-
-  const jiLabel = jiStack.addText("忌");
-  jiLabel.font = getFont(CONFIG.fontSize.label, 'semibold');
-  jiLabel.textColor = new Color(theme.textPrimary);
-  jiLabel.textOpacity = 0.95;
-
-  jiStack.addSpacer(3);
-
-  const jiContent = jiStack.addText(huangli.ji.join("  "));
-  jiContent.font = getFont(CONFIG.fontSize.label, 'regular');
-  jiContent.textColor = new Color(theme.textSecondary);
-  jiContent.textOpacity = 0.9;
-  jiContent.lineLimit = 2;
-  jiContent.minimumScaleFactor = 0.8;
-}
+// (废弃的多余的 Row 函数已被重构合并到 createWidget 中，以支持 HUD 面板排版)
 
 // ========== 获取日期信息 ==========
 function getDateInfo(date) {
   const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
 
-  const weekdays = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+  const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const enMonth = monthNames[date.getMonth()];
+
+  const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const weekday = weekdays[date.getDay()];
 
   // 今日进度
@@ -638,7 +506,7 @@ function getDateInfo(date) {
   const yearProgress = ((date - startOfYear) / (endOfYear - startOfYear)) * 100;
 
   return {
-    dateString: `${year}/${month}/${day}`,
+    dateString: `${enMonth} ${day}, ${year}`,
     weekday: weekday,
     dayProgress: dayProgress,
     yearProgress: yearProgress
@@ -669,20 +537,20 @@ function getTodayHuangli() {
     return x - Math.floor(x);
   }
 
-  // 随机选择3个宜做的事
+  // 随机选择5个宜做的事
   const yiItems = [];
   const yiList = [...HUANGLI_ACTIVITIES.yi];
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 5; i++) {
     const seed = dayOfYear * 100 + i;
     const index = Math.floor(seededRandom(seed) * yiList.length);
     yiItems.push(yiList[index]);
     yiList.splice(index, 1);
   }
 
-  // 随机选择3个忌做的事
+  // 随机选择5个忌做的事
   const jiItems = [];
   const jiList = [...HUANGLI_ACTIVITIES.ji];
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 5; i++) {
     const seed = dayOfYear * 100 + i + 50;
     const index = Math.floor(seededRandom(seed) * jiList.length);
     jiItems.push(jiList[index]);
@@ -735,9 +603,9 @@ async function fetchHuangliInfo() {
       const yiStr = data.suit || "";
       const jiStr = data.avoid || "";
 
-      // 分割字符串并取前3个
-      const yiItems = yiStr.split('.').filter(s => s.trim()).slice(0, 3);
-      const jiItems = jiStr.split('.').filter(s => s.trim()).slice(0, 3);
+      // 分割字符串并取前5个
+      const yiItems = yiStr.split('.').filter(s => s.trim()).slice(0, 5);
+      const jiItems = jiStr.split('.').filter(s => s.trim()).slice(0, 5);
 
       // 计算年度第几天和第几周
       const startOfYear = new Date(year, 0, 1);
